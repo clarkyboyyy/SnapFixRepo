@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../ticketservice.dart';
@@ -33,6 +34,7 @@ class _SubmitReportPageState extends State<SubmitReportPage> {
   final _title = TextEditingController();
   final _description = TextEditingController();
   final _location = TextEditingController();
+  final _locationFocus = FocusNode();
   final _picker = ImagePicker();
 
   IssueCategory? _category;
@@ -42,11 +44,18 @@ class _SubmitReportPageState extends State<SubmitReportPage> {
   bool _locating = false;
   bool _isSubmitting = false; // <-- Prevents multiple taps and UI freezing
 
+  Timer? _searchTimer;
+  List<PlaceSuggestion> _suggestions = const [];
+  bool _searching = false;
+  int _searchSeq = 0;
+
   @override
   void dispose() {
+    _searchTimer?.cancel();
     _title.dispose();
     _description.dispose();
     _location.dispose();
+    _locationFocus.dispose();
     super.dispose();
   }
 
@@ -125,7 +134,13 @@ class _SubmitReportPageState extends State<SubmitReportPage> {
   /// Asks for permission and stores the device's current GPS fix.
   Future<void> _useCurrentLocation() async {
     if (_locating) return;
-    setState(() => _locating = true);
+    _searchTimer?.cancel();
+    _searchSeq++;
+    setState(() {
+      _locating = true;
+      _suggestions = const [];
+      _searching = false;
+    });
     try {
       final location = await LocationService.currentLocation();
       if (!mounted) return;
@@ -151,6 +166,53 @@ class _SubmitReportPageState extends State<SubmitReportPage> {
     } finally {
       if (mounted) setState(() => _locating = false);
     }
+  }
+
+  /// Debounces typing so the search endpoint is hit once the resident pauses.
+  void _onLocationChanged(String value) {
+    _searchTimer?.cancel();
+    final query = value.trim();
+    if (query.length < 2) {
+      _searchSeq++;
+      setState(() {
+        _suggestions = const [];
+        _searching = false;
+      });
+      return;
+    }
+
+    setState(() => _searching = true);
+    _searchTimer = Timer(
+      const Duration(milliseconds: 550),
+      () => _searchPlaces(query),
+    );
+  }
+
+  Future<void> _searchPlaces(String query) async {
+    final seq = ++_searchSeq;
+    final places = await LocationService.search(query);
+    // Ignore responses that arrive after a newer keystroke or selection.
+    if (!mounted || seq != _searchSeq) return;
+    setState(() {
+      _suggestions = places;
+      _searching = false;
+    });
+  }
+
+  void _selectPlace(PlaceSuggestion place) {
+    _searchTimer?.cancel();
+    _searchSeq++;
+    _location.text = place.name;
+    _location.selection = TextSelection.collapsed(offset: place.name.length);
+    setState(() {
+      _suggestions = const [];
+      _searching = false;
+      _coordinates = DeviceLocation(
+        latitude: place.latitude,
+        longitude: place.longitude,
+      );
+    });
+    _locationFocus.unfocus();
   }
 
  void _submit() async {
@@ -377,7 +439,10 @@ class _SubmitReportPageState extends State<SubmitReportPage> {
                   children: [
                     TextFormField(
                       controller: _location,
+                      focusNode: _locationFocus,
                       textCapitalization: TextCapitalization.words,
+                      textInputAction: TextInputAction.search,
+                      onChanged: _onLocationChanged,
                       decoration: const InputDecoration(
                         hintText: 'Street, purok or nearest landmark',
                         prefixIcon: Icon(
@@ -391,6 +456,14 @@ class _SubmitReportPageState extends State<SubmitReportPage> {
                           ? 'Enter where the issue is'
                           : null,
                     ),
+                    if (_searching || _suggestions.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      _PlaceResults(
+                        loading: _searching && _suggestions.isEmpty,
+                        suggestions: _suggestions,
+                        onSelected: _selectPlace,
+                      ),
+                    ],
                     const SizedBox(height: 10),
                     Row(
                       children: [
@@ -664,8 +737,121 @@ class _CategoryPicker extends StatelessWidget {
   }
 }
 
-class _PhotoTile extends StatelessWidget {
-  const _PhotoTile({
+/// Autocomplete results shown directly under the Location field.
+class _PlaceResults extends StatelessWidget {
+  const _PlaceResults({
+    required this.loading,
+    required this.suggestions,
+    required this.onSelected,
+  });
+
+  final bool loading;
+  final List<PlaceSuggestion> suggestions;
+  final ValueChanged<PlaceSuggestion> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppTheme.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: loading
+          ? const Padding(
+              padding: EdgeInsets.symmetric(vertical: 14),
+              child: Center(
+                child: SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            )
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < suggestions.length; i++) ...[
+                  if (i > 0)
+                    const Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: AppTheme.border,
+                    ),
+                  _PlaceTile(
+                    place: suggestions[i],
+                    onTap: () => onSelected(suggestions[i]),
+                  ),
+                ],
+              ],
+            ),
+    );
+  }
+}
+
+/// One search result: pin, bold place name, smaller gray address.
+class _PlaceTile extends StatelessWidget {
+  const _PlaceTile({required this.place, required this.onTap});
+
+  final PlaceSuggestion place;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(top: 2),
+              child: Icon(
+                Icons.place_outlined,
+                size: 18,
+                color: AppTheme.pink,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    place.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.charcoal,
+                    ),
+                  ),
+                  if (place.address.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      place.address,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppTheme.muted,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PhotoTile extends StatelessWidget {  const _PhotoTile({
     required this.photo,
     required this.busy,
     required this.onTap,
