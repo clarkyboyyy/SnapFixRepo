@@ -28,12 +28,21 @@ document.addEventListener("DOMContentLoaded", function () {
 
         if (
             value === "assigned" ||
-            value === "in-progress"
+            value === "in-progress" ||
+            value === "ongoing"
         ) {
             return "ongoing";
         }
 
-        return value === "ongoing" ? "ongoing" : "pending";
+        if (
+            value === "resolved" ||
+            value === "closed" ||
+            value === "completed"
+        ) {
+            return "resolved";
+        }
+
+        return "pending";
     }
 
     function normalizeTicket(ticket, fallbackId = "") {
@@ -77,7 +86,12 @@ document.addEventListener("DOMContentLoaded", function () {
             date,
             dateObj,
             category: ticket.category || ticket.Category || "Others",
-            department: ticket.department || ticket.Department || ""
+            department:
+                ticket.assignedDepartment ||
+                ticket.assigned_department ||
+                ticket.department ||
+                ticket.Department ||
+                ""
         };
     }
 
@@ -188,7 +202,11 @@ document.addEventListener("DOMContentLoaded", function () {
         });
 
         const incomingTickets = allTickets.filter(function (ticket) {
-            return ticket.status === "pending";
+            const hasDepartment =
+                typeof ticket.department === "string" &&
+                ticket.department.trim() !== "";
+
+            return ticket.status === "pending" && !hasDepartment;
         });
 
         // Every word must appear somewhere in the ticket's details,

@@ -102,8 +102,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     function renderTickets() {
         const assignedTickets = allTickets.filter(function (ticket) {
-            return ticket.status === "In Progress" &&
-                typeof ticket.department === "string" &&
+            return typeof ticket.department === "string" &&
                 ticket.department.trim() !== "";
         });
 

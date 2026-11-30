@@ -433,7 +433,9 @@ document.addEventListener("DOMContentLoaded", function () {
             elements.notes.value = (ticket.notes || "").slice(0, 250);
             updateAdminNotesCount();
         }
-
+    if (elements.status) {
+            elements.status.value = ticket.status;
+        }
         if (elements.department) {
             elements.department.value = ticket.department || "";
         }
@@ -544,7 +546,7 @@ document.addEventListener("DOMContentLoaded", function () {
     async function saveTicket() {
         if (!ticket) return false;
 
-        const selectedStatus = elements.status
+        let selectedStatus = elements.status
             ? elements.status.value
             : "Submitted";
 
@@ -552,10 +554,29 @@ document.addEventListener("DOMContentLoaded", function () {
             ? elements.department.value.trim()
             : "";
 
-        const progressValue = elements.progress
-            ? Number(elements.progress.value)
-            : 0;
+        let progressValue = 0;
 
+        if (selectedStatus === "In Progress") {
+            progressValue = 25;
+        } else if (selectedStatus === "Resolved") {
+            progressValue = 100;
+        }
+
+        // Automatically move to "In Progress" when a department is assigned
+        if (selectedDepartment && selectedStatus === "Submitted") {
+            selectedStatus = "In Progress";
+
+            if (elements.status) {
+                elements.status.value = "In Progress";
+            }
+
+            if (progressValue === 0) {
+                progressValue = 10;
+                if (elements.progress) {
+                    elements.progress.value = "10";
+                }
+            }
+        }
         if (
             (selectedStatus === "In Progress" ||
              selectedStatus === "Resolved") &&
