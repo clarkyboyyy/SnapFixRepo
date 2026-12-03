@@ -56,7 +56,7 @@ async function loginUser(email, password) {
 
             localStorage.setItem("jwtToken", data.token);
 
-            localStorage.setItem("snapFixStaff", JSON.stringify({
+            localStorage.setItem("snapfixStaff", JSON.stringify({
                 id: data.id,
                 fullName: data.fullName,
                 email: data.email,

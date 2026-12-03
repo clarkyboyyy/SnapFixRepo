@@ -1,3 +1,4 @@
+
 (function () {
     const storageKey = "snapfixStaff";
 
@@ -25,11 +26,14 @@
 
     function hydrate() {
         const profile = readProfile();
-        const fullName = profile && profile.fullName ? profile.fullName.trim() : "";
-        const email = profile && profile.email ? profile.email.trim() : "";
+
+        const fullName = profile?.fullName?.trim() || "";
+        const email = profile?.email?.trim() || "";
+        const role = profile?.role || "";
 
         const displayName = fullName || email || "Staff account";
-        const detail = fullName && email ? email : (email ? "Signed in" : "Not signed in");
+        const detail = email || "Not signed in";
+        const displayRole = role || "Staff";
 
         document.querySelectorAll("[data-profile-name]").forEach((element) => {
             element.textContent = displayName;
@@ -42,13 +46,18 @@
         document.querySelectorAll("[data-profile-avatar]").forEach((element) => {
             element.textContent = initialsFor(fullName || email);
         });
+
+        document.querySelectorAll(".admin-role").forEach((element) => {
+            element.textContent = displayRole;
+        });
     }
 
     function bindSignOut() {
         document.querySelectorAll("[data-sign-out]").forEach((button) => {
             button.addEventListener("click", () => {
                 localStorage.removeItem("jwtToken");
-                localStorage.removeItem("snapfixStaff");
+                localStorage.removeItem(storageKey);
+
                 window.location.href = "../loginui/loginUI.html";
             });
         });
