@@ -1,0 +1,244 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ticket History | SnapFix Admin</title>
+  <link rel="stylesheet" href="tckts.css">
+  <link rel="stylesheet" href="history.css">
+</head>
+<body>
+  <div class="admin-layout">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-logo">S</div>
+        <div class="brand-info">
+          <h2>SnapFix Admin</h2>
+          <p>ADMIN &amp; DISPATCH</p>
+        </div>
+      </div>
+
+      <nav class="sidebar-navigation">
+        <p class="navigation-label">WORKSPACE</p>
+
+        <a href="tckts.html" class="nav-link">
+          Incoming Tickets
+          <span class="ticket-count" id="incoming-ticket-count">0</span>
+        </a>
+
+        <a href="assgnd.html" class="nav-link">
+          Assigned Tickets
+        </a>
+
+        <a href="history.html" class="nav-link active" aria-current="page">
+          Ticket History
+        </a>
+      </nav>
+
+      <div class="sidebar-profile">
+        <div class="profile-summary">
+          <div class="profile-avatar" data-profile-avatar>SF</div>
+          <div class="profile-info">
+            <h3 data-profile-name>Staff account</h3>
+            <p data-profile-detail>Not signed in</p>
+          </div>
+        </div>
+        <button class="sign-out-button" type="button" data-sign-out>
+          Sign out
+        </button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="top-header">
+        <div class="header-breadcrumb">
+          <span>Workspace</span>
+          <span class="breadcrumb-divider">/</span>
+          <span class="current-page">Ticket History</span>
+        </div>
+
+        <div class="header-actions">
+          <span class="admin-role">Administrator</span>
+          <div class="header-avatar" data-profile-avatar>SF</div>
+        </div>
+      </header>
+
+      <section class="page-heading history-heading">
+        <div class="heading-text">
+          <h1>Ticket History</h1>
+          <p>
+            Archive and audit log of resolved, rejected, and cancelled
+            service requests.
+          </p>
+        </div>
+
+        <button class="review-button export-button"
+                id="export-csv" type="button">
+          ↓ &nbsp;Export CSV
+        </button>
+      </section>
+
+      <!-- KPI CARDS -->
+      <section class="history-kpis">
+        <article class="history-kpi">
+          <div class="kpi-label">Total Resolved</div>
+          <div class="kpi-value" id="kpi-resolved">—</div>
+          <div class="kpi-foot">Successfully completed tickets</div>
+          <span class="kpi-icon">✓</span>
+        </article>
+
+        <article class="history-kpi">
+          <div class="kpi-label">Avg. Resolution Time</div>
+          <div class="kpi-value" id="kpi-average">—</div>
+          <div class="kpi-foot">Based on available ticket timestamps</div>
+          <span class="kpi-icon">◷</span>
+        </article>
+
+        <article class="history-kpi">
+          <div class="kpi-label">Rejected / Cancelled</div>
+          <div class="kpi-value" id="kpi-closed">—</div>
+          <div class="kpi-foot">Requests not completed</div>
+          <span class="kpi-icon">↗</span>
+        </article>
+      </section>
+
+      <!-- SEARCH AND FILTERS -->
+      <section class="ticket-management history-management">
+
+        <div class="history-toolbar">
+          <div class="search-box history-search">
+            <label for="history-search">Search tickets</label>
+            <input
+              id="history-search"
+              type="search"
+              placeholder="Search ID, issue, assignee, location, or date (e.g. Nov 14)"
+            >
+          </div>
+
+          <div class="filter-group">
+            <label for="category-filter">Category</label>
+            <select id="category-filter">
+              <option value="all">All categories</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="history-status-filters">
+          <button class="filter-pill active" data-status="all">
+            All <span id="count-all">0</span>
+          </button>
+
+          <button class="filter-pill" data-status="resolved">
+            Resolved <span id="count-resolved">0</span>
+          </button>
+
+          <button class="filter-pill" data-status="rejected">
+            Rejected <span id="count-rejected">0</span>
+          </button>
+
+          <button class="filter-pill" data-status="cancelled">
+            Cancelled <span id="count-cancelled">0</span>
+          </button>
+        </div>
+
+        <!-- HISTORY TABLE -->
+        <div class="ticket-table-container">
+          <table class="ticket-table history-table">
+            <thead>
+              <tr>
+                <th>Ticket ID</th>
+                <th>Title / Description</th>
+                <th>Category</th>
+                <th>Location</th>
+                <th>Assigned To</th>
+                <th>Date Resolved</th>
+                <th>Final Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+
+            <tbody id="history-table-body">
+              <tr>
+                <td colspan="8" class="history-empty">
+                  Loading ticket history...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="table-footer">
+          <p id="history-result-count">Loading tickets...</p>
+          <p class="history-data-note" id="history-data-note"></p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- TICKET DETAILS MODAL -->
+  <div class="modal-backdrop" id="history-modal" hidden>
+    <section class="history-modal"
+             role="dialog"
+             aria-modal="true"
+             aria-labelledby="modal-title">
+
+      <div class="modal-header">
+        <div>
+          <p class="modal-eyebrow">TICKET AUDIT RECORD</p>
+          <h2 id="modal-title">Ticket Details</h2>
+        </div>
+
+        <button class="modal-close" id="close-modal"
+                type="button">×</button>
+      </div>
+
+      <div class="modal-content" id="modal-content"></div>
+
+      <div class="modal-footer">
+        <button class="secondary-button"
+                id="modal-close-footer" type="button">
+          Close
+        </button>
+
+        <button class="review-button"
+                id="reopen-ticket" type="button">
+          ↻ &nbsp;Reopen Ticket
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <!-- REOPEN CONFIRMATION -->
+  <div class="confirm-backdrop" id="reopen-confirm" hidden>
+    <section class="confirm-dialog"
+             role="alertdialog"
+             aria-modal="true">
+
+      <h3>Reopen this ticket?</h3>
+
+      <p>
+        This ticket will return to Incoming Tickets with a
+        <strong>Submitted</strong> status. Its existing audit history
+        will remain available.
+      </p>
+
+      <div class="confirm-actions">
+        <button class="secondary-button"
+                id="cancel-reopen" type="button">
+          Cancel
+        </button>
+
+        <button class="review-button"
+                id="confirm-reopen" type="button">
+          Yes, reopen ticket
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <script src="../shared/admin-profile.js"></script>
+  <script src="../shared/admin-notify.js"></script>
+  <script src="history.js"></script>
+</body>
+</html>
