@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using AppBackend.Model;
 using AppBackend.Data;
+using AppBackend.Services;
 
 namespace AppBackend.Controllers
 {
@@ -11,10 +12,12 @@ namespace AppBackend.Controllers
     public class TicketsController : ControllerBase
     {
         private readonly AppDbContext _context;
+        private readonly NotificationHub _hub;
 
-        public TicketsController(AppDbContext context)
+        public TicketsController(AppDbContext context, NotificationHub hub)
         {
             _context = context;
+            _hub = hub;
         }
 
         // GET: api/tickets[?email=name@example.com]
@@ -58,6 +61,17 @@ namespace AppBackend.Controllers
                     return BadRequest("Invalid ticket data.");
                 }
 
+                var description = newTicket.Description?.Trim() ?? string.Empty;
+                if (description.Length == 0)
+                {
+                    return BadRequest("Description is required.");
+                }
+                if (description.Length > 150)
+                {
+                    return BadRequest("Description must not exceed 150 characters.");
+                }
+                newTicket.Description = description;
+
                 newTicket.Status = NormalizeStatus(newTicket.Status);
                 newTicket.Progress = newTicket.Status == TicketStatus.Resolved
                     ? 100
@@ -74,6 +88,13 @@ namespace AppBackend.Controllers
 
                 _context.Tickets.Add(newTicket);
                 await _context.SaveChangesAsync();
+
+                // Push the new report to every open admin page immediately.
+                await _hub.SendToAdminsAsync(new
+                {
+                    type = "ticket.created",
+                    ticket = newTicket,
+                });
 
                 return Ok(newTicket);
             }
@@ -135,19 +156,37 @@ namespace AppBackend.Controllers
                 previousProgress != ticket.Progress ||
                 previousDepartment != ticket.AssignedDepartment;
 
+            TicketUpdate? audit = null;
             if (changed || !string.IsNullOrEmpty(note))
             {
-                _context.TicketUpdates.Add(new TicketUpdate
+                audit = new TicketUpdate
                 {
                     TicketId = id,
                     Status = ticket.Status,
                     Progress = ticket.Progress,
                     Note = string.IsNullOrEmpty(note) ? null : note,
                     CreatedAt = DateTime.UtcNow,
-                });
+                };
+                _context.TicketUpdates.Add(audit);
             }
 
             await _context.SaveChangesAsync();
+
+            // Push the new audit row to that resident's open app immediately.
+            if (audit != null)
+            {
+                await _hub.SendToCitizenAsync(ticket.UserEmail, new
+                {
+                    type = "ticket.updated",
+                    ticketId = ticket.Id,
+                    updateId = audit.Id,
+                    status = ticket.Status,
+                    progress = ticket.Progress,
+                    note = audit.Note,
+                    createdAt = audit.CreatedAt,
+                });
+            }
+
             return Ok(ticket);
         }
 

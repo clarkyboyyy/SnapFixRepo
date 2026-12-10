@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../ticketservice.dart';
 import '../models/issuecategory.dart';
+import '../notifications/realtime_client.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_format.dart';
 import '../widget/report_card.dart';
@@ -34,6 +35,7 @@ class _InquiryPageState extends State<InquiryPage> {
 
   final List<InquiryMessage> _messages = [];
   Timer? _poll;
+  StreamSubscription<Map<String, dynamic>>? _live;
 
   bool get _waitingForAdmin =>
       _messages.isNotEmpty && !_messages.last.fromAdmin;
@@ -49,6 +51,14 @@ class _InquiryPageState extends State<InquiryPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToEnd());
     _loadMessages();
     _poll = Timer.periodic(const Duration(seconds: 4), (_) => _loadMessages());
+
+    // Push makes an admin reply appear immediately; the timer is the fallback.
+    _live = realtimeClient.events.listen((event) {
+      if (event['type'] == 'message.created' &&
+          event['ticketId']?.toString() == _report.id) {
+        _loadMessages();
+      }
+    });
   }
 
   /// Pulls the shared thread from the backend so admin replies appear without
@@ -88,6 +98,7 @@ class _InquiryPageState extends State<InquiryPage> {
   @override
   void dispose() {
     _poll?.cancel();
+    _live?.cancel();
     _controller.removeListener(_onDraftChanged);
     _controller.dispose();
     _focus.dispose();

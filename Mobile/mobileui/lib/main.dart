@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data/local_account_store.dart';
 import 'models/issuecategory.dart';
 import 'notifications/AppWebNotif.dart';
+import 'notifications/realtime_client.dart';
 import 'screen/auth_screen.dart';
 import 'screen/edit_profile.dart';
 import 'screen/home.dart';
@@ -219,7 +220,18 @@ class _SnapFixShellState extends State<SnapFixShell> {
   void dispose() {
     _bannerTimer?.cancel();
     _adminUpdates.dispose();
+    realtimeClient.disconnect();
     super.dispose();
+  }
+
+  /// Keeps the push channel on the same account as the report feed.
+  void _connectRealtime() {
+    final email = _account?.email.trim() ?? '';
+    if (email.isEmpty) {
+      realtimeClient.disconnect();
+    } else {
+      realtimeClient.connect(email);
+    }
   }
 
   Future<void> _loadReports({bool showLoader = true}) async {
@@ -261,6 +273,9 @@ class _SnapFixShellState extends State<SnapFixShell> {
       // Seed the watcher on the account's tickets right away; updates that
       // arrive after this pass are the ones that pop up.
       _adminUpdates.checkNow();
+
+      // The API answered, so open the push channel for this account.
+      _connectRealtime();
     } catch (error) {
       if (!mounted) return;
 
@@ -411,6 +426,7 @@ class _SnapFixShellState extends State<SnapFixShell> {
     await _store.signOut();
     if (!mounted) return;
     setState(() => _account = null);
+    realtimeClient.disconnect();
     _loadReports(showLoader: false);
   }
 

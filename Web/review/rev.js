@@ -903,7 +903,16 @@ document.addEventListener("DOMContentLoaded", function () {
     loadTicket();
     loadConversation();
 
-    // Refresh conversation so admin can see citizen replies.
+    // Realtime push (shared/admin-notify.js owns the socket). Reload the
+    // thread the moment the resident's message reaches the server.
+    document.addEventListener("snapfix:realtime", function (event) {
+        const data = event.detail || {};
+        if (data.type === "message.created" && data.ticketId === ticketId) {
+            loadConversation();
+        }
+    });
+
+    // Fallback when the socket is down: refresh the conversation every 4 s.
     setInterval(loadConversation, 4000);
 
     window.addEventListener("storage", function (event) {

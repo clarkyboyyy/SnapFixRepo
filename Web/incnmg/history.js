@@ -331,17 +331,27 @@ document.addEventListener("DOMContentLoaded", () => {
       cancelled;
   };
 
+  // ISSUE CATEGORIES (matches the report form options)
+  const ISSUE_CATEGORIES = [
+    "Street Lighting",
+    "Waste Management",
+    "Roads & Infrastructure",
+    "Waterways & Drainage",
+    "Public Safety",
+    "Parks & Greenery",
+    "Others"
+  ];
+
   // CATEGORY DROPDOWN
   const renderCategories = () => {
     const current = categoryFilter.value;
 
     const categories = [
-      ...new Set(
-        tickets
-          .filter(isHistory)
-          .map(ticket => ticket.category)
-      )
-    ].sort((a, b) => a.localeCompare(b));
+      ...new Set([
+        ...ISSUE_CATEGORIES,
+        ...tickets.map(ticket => ticket.category)
+      ])
+    ];
 
     categoryFilter.innerHTML =
       '<option value="all">All categories</option>' +

@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../apiconfig.dart';
 import '../models/issuecategory.dart';
+import 'realtime_client.dart';
 
 /// Watches the signed-in resident's tickets for new admin updates and reports
 /// the ones posted while the app is running.
@@ -39,20 +40,49 @@ class AppWebNotif {
   final Map<String, int> _seen = {};
   String? _ownerKey;
   Timer? _timer;
+  StreamSubscription<Map<String, dynamic>>? _live;
   bool _busy = false;
 
   void start() {
     _timer ??= Timer.periodic(interval, (_) => checkNow());
+    _live ??= realtimeClient.events.listen(_onRealtimeEvent);
   }
 
   void stop() {
     _timer?.cancel();
     _timer = null;
+    _live?.cancel();
+    _live = null;
   }
 
   void dispose() {
     stop();
     _client.close();
+  }
+
+  /// WebSocket push: show the update the moment the API writes the audit row.
+  void _onRealtimeEvent(Map<String, dynamic> event) {
+    if (event['type'] != 'ticket.updated') return;
+
+    final ticketId = event['ticketId']?.toString();
+    final updateId = event['updateId'];
+    if (ticketId == null || updateId is! int) return;
+    if (!ticketIds().contains(ticketId)) return;
+
+    final previous = _seen[ticketId];
+    if (previous != null && updateId <= previous) return;
+    _seen[ticketId] = updateId;
+
+    onNewUpdate(
+      ticketId,
+      ReportUpdate.fromJson({
+        'id': updateId,
+        'status': event['status'],
+        'progress': event['progress'],
+        'note': event['note'],
+        'createdAt': event['createdAt'],
+      }),
+    );
   }
 
   /// Polls once. The first visit to a ticket only records where it stands so

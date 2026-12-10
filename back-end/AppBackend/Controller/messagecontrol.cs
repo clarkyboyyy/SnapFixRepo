@@ -1,16 +1,19 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using AppBackend.Data;
+using AppBackend.Services;
 
 [Route("api/messages")]
 [ApiController]
 public class MessagesController : ControllerBase
 {
     private readonly AppDbContext _context;
+    private readonly NotificationHub _hub;
 
-    public MessagesController(AppDbContext context)
+    public MessagesController(AppDbContext context, NotificationHub hub)
     {
         _context = context;
+        _hub = hub;
     }
 
     // GET: api/messages/SF-1793252633763
@@ -46,6 +49,28 @@ public class MessagesController : ControllerBase
 
             _context.Messages.Add(newMessage);
             await _context.SaveChangesAsync();
+
+            // Deliver the bubble to the other side without waiting for a poll.
+            var envelope = new
+            {
+                type = "message.created",
+                ticketId = newMessage.TicketId,
+                message = newMessage,
+            };
+
+            if (newMessage.SenderType == "admin")
+            {
+                var owner = await _context.Tickets
+                    .Where(ticket => ticket.Id == newMessage.TicketId)
+                    .Select(ticket => ticket.UserEmail)
+                    .FirstOrDefaultAsync();
+
+                await _hub.SendToCitizenAsync(owner, envelope);
+            }
+            else
+            {
+                await _hub.SendToAdminsAsync(envelope);
+            }
 
             return Ok(newMessage);
         }

@@ -1,14 +1,22 @@
 // Top banner when a citizen files a new report from the mobile app.
+// Primary channel: the /ws/notifications WebSocket. If the socket cannot
+// stay open, the 20-second poll below keeps working as a fallback.
 (function () {
     const API = "http://localhost:5141";
+    const WS_URL = API.replace(/^http/, "ws") + "/ws/notifications?role=admin";
     const SEEN_KEY = "snapfixAdminSeenTickets";
     const POLL_MS = 20000;
+    const RETRY_MS = 3000;
 
     const SELF = new URL(document.currentScript.src);
     const REVIEW_PAGE = new URL("../review/rev.html", SELF).href;
 
     const seen = new Set(JSON.parse(localStorage.getItem(SEEN_KEY) || "[]"));
     let seeded = localStorage.getItem(SEEN_KEY) !== null;
+
+    let socket = null;
+    let live = false;
+    let retryTimer = null;
 
     function save() {
         localStorage.setItem(SEEN_KEY, JSON.stringify([...seen].slice(-500)));
@@ -85,6 +93,73 @@
         }
     }
 
-    poll();
-    setInterval(poll, POLL_MS);
+    function onRealtime(event) {
+        let data;
+        try {
+            data = JSON.parse(event.data);
+        } catch (_) {
+            return;
+        }
+
+        // Pages that need the event (for example the open conversation) listen
+        // for this instead of opening their own socket.
+        document.dispatchEvent(
+            new CustomEvent("snapfix:realtime", { detail: data })
+        );
+
+        if (data.type !== "ticket.created" || !data.ticket) return;
+
+        const id = String(data.ticket.id ?? "");
+        if (!id || seen.has(id)) return;
+        seen.add(id);
+        save();
+        seeded = true;
+        banner(data.ticket);
+    }
+
+    function scheduleReconnect() {
+        if (retryTimer) return;
+        retryTimer = setTimeout(function () {
+            retryTimer = null;
+            connectRealtime();
+        }, RETRY_MS);
+    }
+
+    function connectRealtime() {
+        try {
+            socket = new WebSocket(WS_URL);
+        } catch (_) {
+            scheduleReconnect();
+            return;
+        }
+
+        socket.onopen = function () {
+            live = true;
+            // Catch up on reports filed while the socket was down.
+            poll();
+        };
+
+        socket.onmessage = onRealtime;
+
+        socket.onclose = function () {
+            live = false;
+            socket = null;
+            scheduleReconnect();
+        };
+
+        socket.onerror = function () {
+            try {
+                socket.close();
+            } catch (_) {
+                // onclose schedules the retry.
+            }
+        };
+    }
+
+    // Seed the baseline first, then open the push channel.
+    poll().finally(connectRealtime);
+
+    setInterval(function () {
+        if (!live) poll();
+    }, POLL_MS);
 })();

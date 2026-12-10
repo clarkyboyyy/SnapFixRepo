@@ -1,9 +1,13 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../ticketservice.dart';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+
 import '../models/issuecategory.dart';
 import '../services/location_service.dart';
 import '../theme/app_theme.dart';
@@ -156,9 +160,8 @@ class _SubmitReportPageState extends State<SubmitReportPage> {
       if (_location.text.trim().isEmpty) {
         _location.text = label;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Location captured: $label')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Location captured: $label')));
     } on LocationException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -215,7 +218,7 @@ class _SubmitReportPageState extends State<SubmitReportPage> {
     _locationFocus.unfocus();
   }
 
- void _submit() async {
+  void _submit() async {
     if (_isSubmitting) return;
     if (!_form.currentState!.validate()) return;
 
@@ -405,11 +408,12 @@ class _SubmitReportPageState extends State<SubmitReportPage> {
                       },
                     ),
                     const SizedBox(height: 14),
-                    const _FieldLabel('Description (max 200 words)'),
+                    const _FieldLabel('Description (max 150 characters)'),
                     const SizedBox(height: 8),
                     TextFormField(
                       controller: _description,
                       maxLines: 4,
+                      maxLength: 150,
                       textCapitalization: TextCapitalization.sentences,
                       decoration: const InputDecoration(
                         hintText:
@@ -421,12 +425,8 @@ class _SubmitReportPageState extends State<SubmitReportPage> {
                         ),
                       ),
                       validator: (v) {
-                        final description = v ?? '';
-                        if (description.trim().isEmpty) {
+                        if ((v ?? '').trim().isEmpty) {
                           return 'Description is required.';
-                        }
-                        if (_wordCount(description) > 200) {
-                          return 'Description must not exceed 200 words.';
                         }
                         return null;
                       },
@@ -469,9 +469,7 @@ class _SubmitReportPageState extends State<SubmitReportPage> {
                       children: [
                         Expanded(
                           child: OutlinedButton.icon(
-                            onPressed: _locating
-                                ? null
-                                : _useCurrentLocation,
+                            onPressed: _locating ? null : _useCurrentLocation,
                             icon: _locating
                                 ? const SizedBox(
                                     width: 16,
@@ -480,10 +478,7 @@ class _SubmitReportPageState extends State<SubmitReportPage> {
                                       strokeWidth: 2,
                                     ),
                                   )
-                                : const Icon(
-                                    Icons.my_location,
-                                    size: 18,
-                                  ),
+                                : const Icon(Icons.my_location, size: 18),
                             label: Text(
                               _locating
                                   ? 'Getting location...'
@@ -808,11 +803,7 @@ class _PlaceTile extends StatelessWidget {
           children: [
             const Padding(
               padding: EdgeInsets.only(top: 2),
-              child: Icon(
-                Icons.place_outlined,
-                size: 18,
-                color: AppTheme.pink,
-              ),
+              child: Icon(Icons.place_outlined, size: 18, color: AppTheme.pink),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -851,7 +842,8 @@ class _PlaceTile extends StatelessWidget {
   }
 }
 
-class _PhotoTile extends StatelessWidget {  const _PhotoTile({
+class _PhotoTile extends StatelessWidget {
+  const _PhotoTile({
     required this.photo,
     required this.busy,
     required this.onTap,
